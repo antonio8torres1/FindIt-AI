@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { PostgrestError, SupabaseClient, User } from "@supabase/supabase-js";
+import type { PostgrestError, User } from "@supabase/supabase-js";
 import { z } from "zod";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -30,7 +30,7 @@ export class HttpError extends Error {
 
 export type Context = {
   actor: User;
-  db: SupabaseClient;
+  db: ReturnType<typeof createSupabaseAdminClient>;
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
 };
 
