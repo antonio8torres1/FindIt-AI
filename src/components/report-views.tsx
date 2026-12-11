@@ -3,10 +3,10 @@
 import { ArrowRight, Bell, Compass, Plus, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
-import { api, failure, json, useData } from "@/lib/ui/api";
-import type { OwnReport, Page, ProcessingResult, Profile, ReportCard } from "@/types/contracts";
+import { api, failure, json, useData, usePostgres } from "@/lib/ui/api";
+import type { Notification, OwnReport, Page, ProcessingResult, Profile, ReportCard } from "@/types/contracts";
 import { categories } from "@/types/contracts";
-import { categoryNames, civilDate, Empty, Photo, ReportTile, reportStatuses, ReportTypeBadge, Status, Workspace } from "./workspace";
+import { categoryNames, civilDate, Empty, notificationLabels, Photo, ReportTile, reportStatuses, ReportTypeBadge, Status, Workspace } from "./workspace";
 
 const processingLabels: Record<OwnReport["processingStatus"], string> = {
   pending: "Pendiente de análisis", processing: "Buscando coincidencias",
@@ -21,7 +21,7 @@ export function Dashboard() {
     action={<Link className="button button-primary" href="/app/reports/new"><Plus size={17} /> Publicar reporte</Link>}>
     <div className="columns">
       <Link href="/app/matches" className="list-row"><Sparkles size={20} /><div><strong>Coincidencias</strong><p>Revisa las sugerencias de tus reportes.</p></div><ArrowRight size={17} /></Link>
-      <Link href="/app/notifications" className="list-row"><Bell size={20} /><div><strong>Notificaciones</strong><p>Consulta actividad y mensajes nuevos.</p></div><ArrowRight size={17} /></Link>
+      <Link href="/app/notifications" className="list-row"><Bell size={20} /><div><strong>Notificaciones</strong>{profile.data ? <DashboardAlerts userId={profile.data.id} /> : <p>Consulta actividad y mensajes nuevos.</p>}</div><ArrowRight size={17} /></Link>
     </div>
     <div className="block-heading"><h2>Mis objetos</h2><Link href="/app/explore" className="text-link"><Compass size={16} /> Explorar</Link></div>
     {reports.data ? <>
@@ -30,6 +30,13 @@ export function Dashboard() {
       <Pagination cursor={cursor} next={reports.data.nextCursor} change={setCursor} />
     </> : <Status error={reports.error} />}
   </Workspace>;
+}
+
+function DashboardAlerts({ userId }: { userId: string }) {
+  const { data, reload } = useData<Page<Notification>>("/notifications?unread=true&limit=1");
+  usePostgres("notifications", "user_id=eq." + userId, reload);
+  const latest = data?.items[0];
+  return <p aria-live="polite">{latest ? notificationLabels[latest.type] : "Consulta actividad y mensajes nuevos."}</p>;
 }
 
 export function Pagination({ cursor, next, change }: {
@@ -104,6 +111,13 @@ export function ReportView({ id, analyze }: { id: string; analyze?: boolean }) {
     return () => { current = false; };
   }, [analyze, id, reload]);
 
+  const processing = own?.processingStatus === "processing";
+  useEffect(() => {
+    if (!processing) return;
+    const timer = window.setInterval(reload, 3000);
+    return () => window.clearInterval(timer);
+  }, [processing, reload]);
+
   async function action(name: "archive" | "process") {
     setBusy(true);
     setActionError(undefined);
@@ -136,7 +150,7 @@ export function ReportView({ id, analyze }: { id: string; analyze?: boolean }) {
         {own.degradedVision && <p className="notice">El análisis usó la descripción porque la foto no pudo procesarse.</p>}
         {own.privateVerification && <p className="notice detail-text"><strong>Tu detalle privado</strong><br />{own.privateVerification}</p>}
         {autoProcessing && <p role="status" className="notice">Reporte guardado. Buscando coincidencias…</p>}
-        {notice && <p role="status" className="notice">{notice}</p>}{actionError && <Status error={actionError} />}
+        {notice && !(own.processingStatus === "ready" && notice === "El análisis está en curso.") && <p role="status" className="notice">{notice}</p>}{actionError && <Status error={actionError} />}
         <div className="inline">
           <Link href="/app/matches" className="button button-outline">Ver coincidencias</Link>
           {own.status === "active" && own.processingStatus !== "ready" &&

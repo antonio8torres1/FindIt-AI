@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
+import { setTimeout as delay } from 'node:timers/promises'
 import { createServerClient } from '@supabase/ssr'
 
 const accounts = {
@@ -45,6 +46,9 @@ export function demoTarget(permission) {
     if (!/^[a-z0-9]{20}$/.test(ref) || supabase.origin !== `https://${ref}.supabase.co`) {
       throw new Error('La URL de Supabase no corresponde al proyecto aislado de demo.')
     }
+  }
+  if (loopback(supabase) && !loopback(app)) {
+    throw new Error('La aplicación remota requiere su propio proyecto Supabase aislado de demo.')
   }
   if (!loopback(app) && (app.protocol !== 'https:' || env('DEMO_APP_ORIGIN') !== app.origin)) {
     throw new Error('APP_ORIGIN debe coincidir con el origen HTTPS aislado de demo.')
@@ -123,10 +127,11 @@ export async function callApi(target, auth, path, options = {}) {
     redirect: 'manual',
     signal: AbortSignal.timeout(90_000),
   })
-  if (response.status !== status) {
-    throw new Error(`${method} ${path} devolvió ${response.status}. Se esperaba ${status}.`)
+  const expected = Array.isArray(status) ? status : [status]
+  if (!expected.includes(response.status)) {
+    throw new Error(`${method} ${path} devolvió ${response.status}. Se esperaba ${expected.join(' o ')}.`)
   }
-  if (status >= 300) return response
+  if (response.status >= 300) return response
   const envelope = await response.json()
   if (!('data' in envelope)) throw new Error(`${method} ${path} no devolvió el resultado esperado.`)
   return envelope.data
@@ -140,9 +145,16 @@ export function reportForm(report, photo) {
 }
 
 export async function processReport(target, auth, reportId) {
-  const result = await callApi(target, auth, `/reports/${reportId}/process`, { method: 'POST' })
-  if (result.status !== 'ready') throw new Error(`El reporte ${reportId} no completó el análisis.`)
-  return result
+  const result = await callApi(target, auth, `/reports/${reportId}/process`, { method: 'POST', status: [200, 202] })
+  if (result.status === 'ready') return result
+  const deadline = Date.now() + 45_000
+  while (Date.now() < deadline) {
+    await delay(700)
+    const report = await callApi(target, auth, `/reports/${reportId}`)
+    if (report.processingStatus === 'ready') return { reportId, status: 'ready' }
+    if (report.processingStatus === 'failed') break
+  }
+  throw new Error(`El reporte ${reportId} no completó el análisis.`)
 }
 
 export function localDate(daysAgo = 0) {

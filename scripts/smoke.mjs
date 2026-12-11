@@ -50,7 +50,7 @@ async function subscribe(client, listeners) {
 
 function assertDenied(query, label) {
   return query.then(({ error, data }) => {
-    assert.ok(error || Array.isArray(data) && data.length === 0 || data === null, label)
+    assert.ok(error || (Array.isArray(data) && data.length === 0) || data === null, label)
   })
 }
 

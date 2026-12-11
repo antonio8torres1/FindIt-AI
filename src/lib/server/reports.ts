@@ -181,14 +181,23 @@ async function uploadPhoto({ db, actor }: Context, id: string, photo: File) {
 }
 
 async function removeStoredPhoto(context: Context, path: string) {
-  const { error } = await context.db.storage.from(bucket).remove([path]);
-  if (error) console.error(JSON.stringify({ action: "remove_report_photo", code: "STORAGE_CLEANUP_FAILED" }));
+  try {
+    const { error } = await context.db.storage.from(bucket).remove([path]);
+    if (error) throw error;
+  } catch {
+    console.error(JSON.stringify({ action: "remove_report_photo", code: "STORAGE_CLEANUP_FAILED" }));
+  }
 }
 
 async function cleanAfterWriteFailure(context: Context, reportId: string, newPath: string) {
   // A response can be lost after commit. Preserve a file whenever the DB state cannot be verified.
-  const { data, error } = await context.db.from("reports").select("photo_path").eq("id", reportId).maybeSingle();
-  if (!error && data?.photo_path !== newPath) await removeStoredPhoto(context, newPath);
+  try {
+    const { data, error } = await context.db.from("reports").select("photo_path").eq("id", reportId).maybeSingle();
+    if (error) throw error;
+    if (data?.photo_path !== newPath) await removeStoredPhoto(context, newPath);
+  } catch {
+    console.error(JSON.stringify({ action: "verify_report_photo", code: "STORAGE_CLEANUP_FAILED" }));
+  }
 }
 
 export async function createReport(context: Context, request: Request) {

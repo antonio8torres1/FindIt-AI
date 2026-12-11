@@ -35,20 +35,23 @@ async function openSession(browser, appOrigin, account) {
   }
 }
 
-async function publish(page, appOrigin, report) {
-  const headers = { Origin: appOrigin }
-  const created = await page.request.post('/api/reports', {
-    headers,
-    multipart: { report: JSON.stringify(report) },
-  })
-  expect(created.status()).toBe(201)
-  const { data: saved } = await created.json()
-  const processed = await page.request.post(`/api/reports/${saved.id}/process`, {
-    headers: { ...headers, 'Content-Type': 'application/json' },
-  })
-  expect(processed.status()).toBe(200)
-  expect((await processed.json()).data.status).toBe('ready')
-  return saved
+async function publish(page, report) {
+  await page.goto(`/app/reports/new?type=${report.type}`)
+  await page.getByLabel('Categoría', { exact: true }).selectOption(report.category)
+  await page.getByLabel('Título', { exact: true }).fill(report.title)
+  await page.getByLabel(/Descripción pública/).fill(report.description)
+  await page.getByLabel(/Colores/).fill(report.colors.join(', '))
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await page.getByLabel(/Zona aproximada/).fill(report.zoneLabel)
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await page.getByRole('button', { name: 'Publicar reporte', exact: true }).click()
+  await expect(page).toHaveURL(/\/app\/reports\/[a-f0-9-]{36}(?:\?|$)/)
+  const reportId = new URL(page.url()).pathname.split('/').at(-1)
+  await expect.poll(async () => {
+    const response = await page.request.get(`/api/reports/${reportId}`)
+    return (await response.json()).data?.processingStatus
+  }, { timeout: 65_000 }).toBe('ready')
+  return reportId
 }
 
 test('dos sesiones coordinan la entrega y la tercera queda fuera', async ({ browser }) => {
@@ -61,19 +64,18 @@ test('dos sesiones coordinan la entrega y la tercera queda fuera', async ({ brow
       sessions.push(await openSession(browser, appOrigin, account))
     }
     const [{ page: ana }, { page: diego }, { page: visitor }] = sessions
+    const suffix = randomUUID().slice(0, 8).replace(/\d/g, 'x')
+    const lostId = await publish(ana, audioReport('lost', `Audífonos inalámbricos negros ${suffix}`,
+      'Audífonos inalámbricos negros grandes con diadema y estuche.'))
     await ana.getByRole('link', { name: 'Notificaciones' }).click()
     await expect(ana).toHaveURL(/\/app\/notifications$/)
-
-    const suffix = randomUUID().slice(0, 8).replace(/\d/g, 'x')
-    const lost = await publish(ana, appOrigin, audioReport('lost', `Audífonos inalámbricos negros ${suffix}`,
-      'Audífonos inalámbricos negros grandes con diadema y estuche.'))
-    const found = await publish(diego, appOrigin, audioReport('found', `Auriculares Bluetooth negros ${suffix}`,
+    const foundId = await publish(diego, audioReport('found', `Auriculares Bluetooth negros ${suffix}`,
       'Auriculares Bluetooth negros grandes con diadema y estuche.'))
 
     const matchList = await diego.request.get('/api/matches')
     expect(matchList.status()).toBe(200)
     const { data } = await matchList.json()
-    const match = data.items.find(({ ownReport, otherReport }) => ownReport.id === found.id && otherReport.id === lost.id)
+    const match = data.items.find(({ ownReport, otherReport }) => ownReport.id === foundId && otherReport.id === lostId)
     expect(match).toBeTruthy()
     const matchPath = `/app/matches/${match.id}`
     await expect(ana.locator(`a[href="${matchPath}"]`).first()).toBeVisible({ timeout: 25_000 })

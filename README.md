@@ -6,7 +6,7 @@ Next.js aloja la interfaz y la API. Supabase guarda los reportes y las fotos, au
 
 ## Desarrollo local
 
-Usa Node.js 22, npm 10 y un runtime compatible con Docker. Los comandos fijan Supabase CLI 3.6.0. [Supabase CLI 3.6.0](https://github.com/supabase/cli/releases/tag/v3.6.0) · [Inicio local de Supabase](https://supabase.com/docs/guides/local-development/cli/getting-started)
+Usa Node.js 22, npm 11.21.3 y un runtime compatible con Docker. Los comandos fijan Supabase CLI 3.6.0. [Supabase CLI 3.6.0](https://github.com/supabase/cli/releases/tag/v3.6.0) · [Inicio local de Supabase](https://supabase.com/docs/guides/local-development/cli/getting-started)
 
 ```bash
 npm install
@@ -79,4 +79,4 @@ En un stack local desechable, usa `npx supabase@3.6.0 db reset` para probar las 
 4. Importa este repositorio en Vercel con el preset Next.js y Node.js 22. Configura `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVER_KEY`, `APP_ORIGIN` y `AI_MODE` de acuerdo con el entorno. Separa las variables de Production y Preview si tienen proyectos distintos. Usa el origen HTTPS exacto para cada entorno con formularios habilitados. La clave `OPENAI_API_KEY` vive en Supabase. [Variables de Vercel](https://vercel.com/docs/environment-variables)
 5. Ejecuta el smoke con cuentas ficticias en el destino aislado. Prueba un análisis de foto consentida en modo live para comprobar permisos, modelo y tiempos con tu configuración.
 
-Vercel limita por defecto los cuerpos de sus funciones a 4.5 MB, incluidos los datos del formulario. Usa fotos de hasta 4 MB para probar la subida desplegada. El servidor acepta una foto JPEG, PNG o WebP por reporte y la recodifica para retirar metadatos. [Límites de Vercel Functions](https://vercel.com/docs/functions/limitations#request-body-size)
+Vercel limita por defecto los cuerpos de sus funciones a 4.5 MB, incluidos los campos del formulario. La interfaz reduce las fotos de más de 4 MB antes de enviarlas, con un máximo de entrada de 5 MiB. Para solicitudes directas a la API desplegada, envía fotos de hasta 4 MB. El servidor valida JPEG, PNG y WebP y recodifica las fotos para retirar metadatos. [Límites de Vercel Functions](https://vercel.com/docs/functions/limitations#request-body-size)

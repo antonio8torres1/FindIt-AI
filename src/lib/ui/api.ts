@@ -46,8 +46,11 @@ export function usePostgres(table: "notifications" | "messages", filter: string,
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     const channel = supabase.channel(table + ":" + filter + ":" + crypto.randomUUID())
-      .on("postgres_changes", { event: "*", schema: "public", table, filter }, reload)
-      .subscribe((status) => { if (status === "SUBSCRIBED") reload(); });
+      .on("postgres_changes", { event: "INSERT", schema: "public", table, filter }, reload);
+    if (table === "notifications") {
+      channel.on("postgres_changes", { event: "UPDATE", schema: "public", table, filter }, reload);
+    }
+    channel.subscribe((status) => { if (status === "SUBSCRIBED") reload(); });
     return () => { void supabase.removeChannel(channel); };
   }, [table, filter, reload]);
 }

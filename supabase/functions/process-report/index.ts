@@ -103,6 +103,7 @@ async function processRequest(request: Request) {
   // The platform gateway is optional. Every caller is authenticated against
   // the project's Auth service, including on self-hosted/local deployments.
   const { data: { user }, error: authError } = await auth.auth.getUser(token);
+  if (authError?.status === 0 || (authError?.status ?? 0) >= 500) return failure(503);
   if (!user || authError) return failure(401);
 
   const db = createClient(config.url, config.privilegedKey, supabaseOptions);

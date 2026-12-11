@@ -54,8 +54,9 @@ const dbStatuses: Record<string, 400 | 403 | 404 | 409 | 429> = {
   PT400: 400, PT403: 403, PT404: 404, PT409: 409, PT429: 429, PGRST116: 404,
 };
 
-export function unwrap<T>({ data, error }: { data: T; error: PostgrestError | null }): T {
-  if (error) {
+export function unwrap<T>(response: { data: T; error: null } | { data: null; error: PostgrestError }): T {
+  if (response.error !== null) {
+    const { error } = response;
     const detail = error.message === "REPORT_ALREADY_COORDINATING"
       ? "Cancela la coordinación activa de este objeto antes de conectar otra coincidencia."
       : error.message === "CONVERSATION_CLOSED"
@@ -63,10 +64,10 @@ export function unwrap<T>({ data, error }: { data: T; error: PostgrestError | nu
         : undefined;
     throw new HttpError(dbStatuses[error.code] ?? 500, detail);
   }
-  return data;
+  return response.data;
 }
 
-export function required<T>(data: T | null): T {
+export function required<T>(data: T): NonNullable<T> {
   if (data == null) throw new HttpError(404);
   return data;
 }
@@ -81,6 +82,7 @@ export async function authenticate(request: Request): Promise<Context> {
   if (!hasSupabaseConfig || !process.env.SUPABASE_SERVER_KEY) throw new HttpError(503);
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error } = await supabase.auth.getUser();
+  if (error?.status === 0 || (error?.status ?? 0) >= 500) throw new HttpError(503);
   if (!user || error) throw new HttpError(401);
   return { actor: user, supabase, db: createSupabaseAdminClient() };
 }
