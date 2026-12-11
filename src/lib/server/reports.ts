@@ -236,7 +236,9 @@ export async function archiveReport(context: Context, id: string) {
 }
 
 export async function getReportImage({ db, actor }: Context, id: string) {
-  const report = required(unwrap(await db.from("reports").select("photo_path,photo_consent,status,owner_id").eq("id", id).maybeSingle()));
+  type PhotoReport = Pick<ReportRow, "photo_path" | "photo_consent" | "status" | "owner_id">;
+  const report = required(unwrap<PhotoReport | null>(await db.from("reports")
+    .select("photo_path,photo_consent,status,owner_id").eq("id", id).maybeSingle()));
   if (!report.photo_path || (report.owner_id !== actor.id && (report.status !== "active" || !report.photo_consent))) {
     throw new HttpError(404);
   }

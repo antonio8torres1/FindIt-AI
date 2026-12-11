@@ -27,6 +27,7 @@ type NotificationRow = {
 };
 
 type ProfileRow = { id: string; display_name: string; created_at: string };
+type ConversationRow = { id: string; match_id: string; created_at: string; closed_at: string | null };
 
 function matchSides(row: MatchRow, actor: string) {
   const lost = row.lost_owner_id === actor;
@@ -52,7 +53,7 @@ async function matchCards({ db, actor }: Context, rows: MatchRow[]) {
       .or(`lost_owner_id.eq.${actor.id},found_owner_id.eq.${actor.id}`),
   ]);
   const reports = new Map((unwrap(reportResponse) as ReportRow[]).map((row) => [row.id, row]));
-  const conversations = new Map(unwrap(conversationResponse).map((row) => [row.match_id, row.id]));
+  const conversations = new Map(unwrap<Pick<ConversationRow, "id" | "match_id">[]>(conversationResponse).map((row) => [row.match_id, row.id]));
 
   return rows.map((row, i): MatchCard => {
     const side = sides[i];
@@ -117,7 +118,7 @@ export async function actOnMatch(context: Context, request: Request, id: string,
 }
 
 async function readConversation({ db, actor }: Context, id: string) {
-  return required(unwrap(await db.from("conversations").select("id,match_id,created_at,closed_at")
+  return required(unwrap<ConversationRow | null>(await db.from("conversations").select("id,match_id,created_at,closed_at")
     .eq("id", id).or(`lost_owner_id.eq.${actor.id},found_owner_id.eq.${actor.id}`).maybeSingle()));
 }
 
@@ -125,7 +126,7 @@ export async function getConversation(context: Context, id: string) {
   const conversation = await readConversation(context, id);
   const match = await readMatch(context, conversation.match_id);
   const side = matchSides(match, context.actor.id);
-  const other = unwrap(await context.db.from("profiles").select("display_name").eq("id", side.otherOwnerId).maybeSingle());
+  const other = unwrap<Pick<ProfileRow, "display_name"> | null>(await context.db.from("profiles").select("display_name").eq("id", side.otherOwnerId).maybeSingle());
   const alias = other?.display_name ?? await getAccountAlias(context, side.otherOwnerId);
   const dto: Conversation = {
     id: conversation.id,
@@ -206,21 +207,21 @@ async function getAccountAlias({ db }: Context, id: string) {
 }
 
 export async function getProfile({ db, actor }: Context) {
-  const existing = unwrap(await db.from("profiles").select(profileFields).eq("id", actor.id).maybeSingle());
-  if (existing) return result(toProfile(existing as ProfileRow));
+  const existing = unwrap<ProfileRow | null>(await db.from("profiles").select(profileFields).eq("id", actor.id).maybeSingle());
+  if (existing) return result(toProfile(existing));
 
   unwrap(await db.from("profiles").upsert({
     id: actor.id, display_name: accountAlias(actor.user_metadata.display_name),
   }, { onConflict: "id", ignoreDuplicates: true }));
-  const profile = required(unwrap(await db.from("profiles").select(profileFields).eq("id", actor.id).maybeSingle()));
-  return result(toProfile(profile as ProfileRow));
+  const profile = required(unwrap<ProfileRow | null>(await db.from("profiles").select(profileFields).eq("id", actor.id).maybeSingle()));
+  return result(toProfile(profile));
 }
 
 export async function updateProfile({ db, actor }: Context, request: Request) {
   const { displayName } = await readJson(request, profileSchema);
-  const row = unwrap(await db.from("profiles").upsert({ id: actor.id, display_name: displayName })
-    .select(profileFields).single());
-  return result(toProfile(row as ProfileRow));
+  const row = required(unwrap<ProfileRow | null>(await db.from("profiles")
+    .upsert({ id: actor.id, display_name: displayName }).select(profileFields).single()));
+  return result(toProfile(row));
 }
 
 const abuseSchema = z.strictObject({
@@ -240,11 +241,11 @@ export async function reportAbuse(context: Context, request: Request) {
   unwrap(await db.rpc("consume_rate_limit", {
     p_actor_id: actor.id, p_action: "abuse", p_limit: 10, p_window_seconds: 86400,
   }));
-  const row = unwrap(await db.from("abuse_reports").insert({
+  const row = required(unwrap<{ id: string } | null>(await db.from("abuse_reports").insert({
     reporter_id: actor.id,
     target_report_id: reportId ?? null,
     target_conversation_id: conversationId ?? null,
     reason,
-  }).select("id").single());
+  }).select("id").single()));
   return result({ id: row.id }, 201);
 }
